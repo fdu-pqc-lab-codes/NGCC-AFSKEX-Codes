@@ -36,6 +36,7 @@ extern DRNG_ctx drng_algorithm;
 #define KEX_STATE_BYTES (1 + KYBER_PUBLICKEYBYTES + 2 * KYBER_SYMBYTES)
 #define KEX_PASS1_LEN (1 + KYBER_SYMBYTES)
 #define KEX_READY_B_LEN (1 + KYBER_SYMBYTES)
+#define KEX_MSG3_BYTES (KYBER_CIPHERTEXTBYTES + KYBER_SYMBYTES)
 
 static int get_drng_bytes(unsigned char *out, unsigned long long out_len_bytes)
 {
@@ -267,9 +268,12 @@ int kex_generate_pass1_msg_a(
 	const unsigned char *pk_own;
 	int rc;
 
-	if (ska_len_bytes != KYBER_SECRETKEYBYTES || pkb_len_bytes != KYBER_PUBLICKEYBYTES || sta == NULL)
+	/* New sessions start with zero active bytes in a full-size state buffer. */
+	if (ska == NULL || ska_len_bytes != KYBER_SECRETKEYBYTES ||
+	    pkb == NULL || pkb_len_bytes != KYBER_PUBLICKEYBYTES ||
+	    sta == NULL || sta_len_bytes == NULL || *sta_len_bytes != 0 ||
+	    m1 == NULL || m1_len_bytes == NULL)
 		return abort_session(sta, sta_len_bytes, m1, KYBER_PUBLICKEYBYTES, m1_len_bytes, KEX_VERIFY_FAILURE);
-	(void)pkb;
 
 	pk_own = ska + KYBER_INDCPA_SECRETKEYBYTES;
 	rc = get_drng_bytes(seed, sizeof seed);
@@ -309,14 +313,14 @@ int kex_generate_pass2_msg_b(
 	const unsigned char *pk_own;
 	int rc;
 
-	if (skb_len_bytes != KYBER_SECRETKEYBYTES ||
-	    pka_len_bytes != KYBER_PUBLICKEYBYTES ||
-	    m1_len_bytes != KYBER_PUBLICKEYBYTES ||
-	    stb == NULL)
+	if (skb == NULL || skb_len_bytes != KYBER_SECRETKEYBYTES ||
+	    pka == NULL || pka_len_bytes != KYBER_PUBLICKEYBYTES ||
+	    m1 == NULL || m1_len_bytes != KYBER_PUBLICKEYBYTES ||
+	    stb == NULL || stb_len_bytes == NULL || *stb_len_bytes != 0 ||
+	    m2 == NULL || m2_len_bytes == NULL)
 		return abort_session(stb, stb_len_bytes, m2,
 		                     KYBER_PUBLICKEYBYTES + KYBER_CIPHERTEXTBYTES, m2_len_bytes,
 		                     KEX_VERIFY_FAILURE);
-	(void)pka;
 
 	pk_own = skb + KYBER_INDCPA_SECRETKEYBYTES;
 	rc = get_drng_bytes(seed, sizeof seed);
@@ -387,15 +391,12 @@ int kex_generate_pass3_msg_a(
 	const unsigned char *cpk_peer;
 	int rc;
 
-	if (ska_len_bytes != KYBER_SECRETKEYBYTES ||
-	    pkb_len_bytes != KYBER_PUBLICKEYBYTES ||
-	    m2_len_bytes != KYBER_PUBLICKEYBYTES + KYBER_CIPHERTEXTBYTES ||
-	    sta == NULL ||
-	    *sta_len_bytes != KEX_PASS1_LEN ||
-	    sta[0] != KEX_PHASE_PASS1)
-		return abort_session(sta, sta_len_bytes, m3,
-		                     KYBER_CIPHERTEXTBYTES + KYBER_SYMBYTES, m3_len_bytes,
-		                     KEX_VERIFY_FAILURE);
+	if (ska == NULL || ska_len_bytes != KYBER_SECRETKEYBYTES ||
+	    pkb == NULL || pkb_len_bytes != KYBER_PUBLICKEYBYTES ||
+	    m2 == NULL || m2_len_bytes != KYBER_PUBLICKEYBYTES + KYBER_CIPHERTEXTBYTES ||
+	    sta == NULL || sta_len_bytes == NULL || *sta_len_bytes != KEX_PASS1_LEN ||
+	    sta[0] != KEX_PHASE_PASS1 || m3 == NULL || m3_len_bytes == NULL)
+		return abort_session(sta, sta_len_bytes, m3, KEX_MSG3_BYTES, m3_len_bytes, KEX_VERIFY_FAILURE);
 
 	memcpy(seed, sta + 1, KYBER_SYMBYTES);
 	pk_own = ska + KYBER_INDCPA_SECRETKEYBYTES;
@@ -406,9 +407,7 @@ int kex_generate_pass3_msg_a(
 		wipe(seed, sizeof seed);
 		wipe(cpk, sizeof cpk);
 		wipe(cca_sk, sizeof cca_sk);
-		return abort_session(sta, sta_len_bytes, m3,
-		                     KYBER_CIPHERTEXTBYTES + KYBER_SYMBYTES, m3_len_bytes,
-		                     KEX_API_CORE_FAILURE);
+		return abort_session(sta, sta_len_bytes, m3, KEX_MSG3_BYTES, m3_len_bytes, KEX_API_CORE_FAILURE);
 	}
 
 	rc = get_drng_bytes(coins, sizeof coins);
@@ -417,8 +416,7 @@ int kex_generate_pass3_msg_a(
 		wipe(cpk, sizeof cpk);
 		wipe(cca_sk, sizeof cca_sk);
 		wipe(kprime, sizeof kprime);
-		return abort_session(sta, sta_len_bytes, m3,
-		                     KYBER_CIPHERTEXTBYTES + KYBER_SYMBYTES, m3_len_bytes, rc);
+		return abort_session(sta, sta_len_bytes, m3, KEX_MSG3_BYTES, m3_len_bytes, rc);
 	}
 	if (crypto_kem_enc_derand(m3, kb, cpk_peer, coins) != 0) {
 		wipe(seed, sizeof seed);
@@ -426,14 +424,12 @@ int kex_generate_pass3_msg_a(
 		wipe(cca_sk, sizeof cca_sk);
 		wipe(coins, sizeof coins);
 		wipe(kprime, sizeof kprime);
-		return abort_session(sta, sta_len_bytes, m3,
-		                     KYBER_CIPHERTEXTBYTES + KYBER_SYMBYTES, m3_len_bytes,
-		                     KEX_API_CORE_FAILURE);
+		return abort_session(sta, sta_len_bytes, m3, KEX_MSG3_BYTES, m3_len_bytes, KEX_API_CORE_FAILURE);
 	}
 
 	kdf0(derived, kprime, kb, pk_own, pkb);
 	xor_bytes(m3 + KYBER_CIPHERTEXTBYTES, derived + KYBER_SYMBYTES, seed, KYBER_SYMBYTES);
-	*m3_len_bytes = KYBER_CIPHERTEXTBYTES + KYBER_SYMBYTES;
+	*m3_len_bytes = KEX_MSG3_BYTES;
 
 	wipe(sta, KEX_STATE_BYTES);
 	sta[0] = KEX_PHASE_READY_A;
@@ -471,12 +467,11 @@ int kex_generate_pass4_msg_b(
 	const unsigned char *pk_own;
 	int matches;
 
-	if (skb_len_bytes != KYBER_SECRETKEYBYTES ||
-	    pka_len_bytes != KYBER_PUBLICKEYBYTES ||
-	    m3_len_bytes != KYBER_CIPHERTEXTBYTES + KYBER_SYMBYTES ||
-	    stb == NULL ||
-	    *stb_len_bytes != KEX_STATE_BYTES ||
-	    stb[0] != KEX_PHASE_PASS2)
+	if (skb == NULL || skb_len_bytes != KYBER_SECRETKEYBYTES ||
+	    pka == NULL || pka_len_bytes != KYBER_PUBLICKEYBYTES ||
+	    m3 == NULL || m3_len_bytes != KEX_MSG3_BYTES ||
+	    stb == NULL || stb_len_bytes == NULL || *stb_len_bytes != KEX_STATE_BYTES ||
+	    stb[0] != KEX_PHASE_PASS2 || m4 == NULL || m4_len_bytes == NULL)
 		return abort_session(stb, stb_len_bytes, m4, KYBER_SYMBYTES, m4_len_bytes, KEX_VERIFY_FAILURE);
 
 	memcpy(seed_b, stb + 1, KYBER_SYMBYTES);
@@ -542,17 +537,18 @@ int kex_derive_ss_a(
 	unsigned char session[KYBER_SYMBYTES];
 	int matches;
 
-	if (ska_len_bytes != KYBER_SECRETKEYBYTES ||
-	    pkb_len_bytes != KYBER_PUBLICKEYBYTES ||
-	    mb_len_bytes != KYBER_SYMBYTES ||
-	    sta == NULL ||
-	    sta_len_bytes != KEX_STATE_BYTES ||
+	if (ssa_len_bytes != NULL)
+		*ssa_len_bytes = 0;
+	if (ssa == NULL || ssa_len_bytes == NULL ||
+	    ska == NULL || ska_len_bytes != KYBER_SECRETKEYBYTES ||
+	    pkb == NULL || pkb_len_bytes != KYBER_PUBLICKEYBYTES ||
+	    mb == NULL || mb_len_bytes != KYBER_SYMBYTES ||
+	    sta == NULL || sta_len_bytes != KEX_STATE_BYTES ||
 	    sta[0] != KEX_PHASE_READY_A) {
 		if (sta != NULL)
 			wipe(sta, KEX_STATE_BYTES);
 		return KEX_VERIFY_FAILURE;
 	}
-	(void)ska;
 
 	memcpy(session, sta + 1, KYBER_SYMBYTES);
 	memcpy(cpk, sta + 1 + 2 * KYBER_SYMBYTES, KYBER_PUBLICKEYBYTES);
@@ -579,19 +575,19 @@ int kex_derive_ss_b(
 	unsigned char *stb, unsigned long long stb_len_bytes,
 	unsigned char *ssb, unsigned long long *ssb_len_bytes)
 {
-	if (skb_len_bytes != KYBER_SECRETKEYBYTES ||
-	    pka_len_bytes != KYBER_PUBLICKEYBYTES ||
-	    stb == NULL ||
-	    stb_len_bytes != KEX_READY_B_LEN ||
+	if (ssb_len_bytes != NULL)
+		*ssb_len_bytes = 0;
+	/* Pass 4 already processed ma. The API still requires a complete message 3. */
+	if (ssb == NULL || ssb_len_bytes == NULL ||
+	    skb == NULL || skb_len_bytes != KYBER_SECRETKEYBYTES ||
+	    pka == NULL || pka_len_bytes != KYBER_PUBLICKEYBYTES ||
+	    ma == NULL || ma_len_bytes != KEX_MSG3_BYTES ||
+	    stb == NULL || stb_len_bytes != KEX_READY_B_LEN ||
 	    stb[0] != KEX_PHASE_READY_B) {
 		if (stb != NULL)
 			wipe(stb, KEX_STATE_BYTES);
 		return KEX_VERIFY_FAILURE;
 	}
-	(void)skb;
-	(void)pka;
-	(void)ma;
-	(void)ma_len_bytes;
 
 	memcpy(ssb, stb + 1, KYBER_SYMBYTES);
 	*ssb_len_bytes = KYBER_SYMBYTES;
