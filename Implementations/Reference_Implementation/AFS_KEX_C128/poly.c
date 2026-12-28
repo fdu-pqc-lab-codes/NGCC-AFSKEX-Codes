@@ -173,11 +173,13 @@ void poly_frommsg(poly *r, const uint8_t msg[KYBER_INDCPA_MSGBYTES])
 
 static int32_t bwkem128_round_div_signed(int32_t num, int32_t den)
 {
-  if(num < 0) {
-    return -(((-num) + den / 2) / den);
-  }
+  const uint32_t sign = (uint32_t)num >> 31;
+  const uint32_t mask = 0u - sign;
+  const uint32_t mag = ((uint32_t)num ^ mask) + sign;
+  const uint32_t d = (uint32_t)den;
+  const uint32_t q = (mag + (d >> 1)) / d;
 
-  return (num + den / 2) / den;
+  return (int32_t)((int64_t)q - 2 * (int64_t)(q & mask));
 }
 
 static void poly_modswitch_q_to_qhat(poly *r, const poly *a)
