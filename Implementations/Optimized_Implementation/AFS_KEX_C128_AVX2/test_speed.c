@@ -11,6 +11,7 @@
 #include "drng.h"
 #include "randombytes.h"
 #include "KEX_AlgorithmInstance.h"
+#include "verify.h"
 #include "../../../test/cpucycles.h"
 #include "../../../test/speed_print.h"
 
@@ -253,105 +254,133 @@ static void benchmark_kem(void)
   print_results("crypto_kem_dec", t, NTESTS);
 }
 
+static void check_kex_result(const char *name, int rc, int expected)
+{
+  if(rc != expected) {
+    fprintf(stderr, "ERROR: %s returned %d (expected %d)\n", name, rc, expected);
+    abort();
+  }
+}
+
 static void benchmark_kex(void)
 {
   unsigned int i;
-  unsigned long long pk_len  = kex_get_pk_len_bytes();
-  unsigned long long sk_len  = kex_get_sk_len_bytes();
-  unsigned long long sta_len = kex_get_sta_len_bytes();
-  unsigned long long stb_len = kex_get_stb_len_bytes();
-  unsigned long long ss_len  = kex_get_ss_len_bytes();
-  unsigned long long msg_len = kex_get_total_msg_len_bytes();
-  unsigned long long l;
+  int rc;
+  uint64_t start;
+  const size_t pk_cap = kex_get_pk_len_bytes(), sk_cap = kex_get_sk_len_bytes();
+  const size_t sta_cap = kex_get_sta_len_bytes(), stb_cap = kex_get_stb_len_bytes();
+  const size_t ss_cap = kex_get_ss_len_bytes(), msg_cap = kex_get_total_msg_len_bytes();
+  unsigned long long pka_len, ska_len, sta_len, ssa_len;
+  unsigned long long pkb_len, skb_len, stb_len, ssb_len;
+  unsigned long long m1_len, m2_len, m3_len, m4_len, saved_len;
+  uint8_t *pka = malloc(pk_cap), *ska = malloc(sk_cap), *sta = malloc(sta_cap);
+  uint8_t *pkb = malloc(pk_cap), *skb = malloc(sk_cap), *stb = malloc(stb_cap);
+  uint8_t *m1 = malloc(msg_cap), *m2 = malloc(msg_cap), *m3 = malloc(msg_cap), *m4 = malloc(msg_cap);
+  uint8_t *saved = malloc(sta_cap > stb_cap ? sta_cap : stb_cap);
+  uint8_t *ssa = malloc(ss_cap), *ssb = malloc(ss_cap);
 
-  /* canonical (valid) state produced by a full handshake */
-  uint8_t *pka = malloc(pk_len),  *ska = malloc(sk_len),  *sta = malloc(sta_len);
-  uint8_t *pkb = malloc(pk_len),  *skb = malloc(sk_len),  *stb = malloc(stb_len);
-  uint8_t *m1 = malloc(msg_len),  *m2 = malloc(msg_len),  *m3 = malloc(msg_len), *m4 = malloc(msg_len);
-  /* scratch buffers for timed calls (keep canonical state intact) */
-  uint8_t *pks = malloc(pk_len),  *sks = malloc(sk_len),  *sts = malloc(sta_len > stb_len ? sta_len : stb_len);
-  uint8_t *ms  = malloc(msg_len), *sss = malloc(ss_len);
-  unsigned long long m1_len = 0, m2_len = 0, m3_len = 0, m4_len = 0;
-
-  if(!pka||!ska||!sta||!pkb||!skb||!stb||!m1||!m2||!m3||!m4||!pks||!sks||!sts||!ms||!sss) {
+  if(!pka||!ska||!sta||!pkb||!skb||!stb||!m1||!m2||!m3||!m4||!saved||!ssa||!ssb) {
     fprintf(stderr, "ERROR: malloc failed in benchmark_kex\n");
     abort();
   }
 
   init_benchmark_rng();
 
-  /* one full handshake to obtain valid messages/states */
-  kex_init_a(pka, &l, ska, &l, sta, &l);
-  kex_init_b(pkb, &l, skb, &l, stb, &l);
-  kex_generate_pass1_msg_a(ska, sk_len, pkb, pk_len, sta, &l, m1, &m1_len);
-  kex_generate_pass2_msg_b(skb, sk_len, pka, pk_len, m1, m1_len, stb, &l, m2, &m2_len);
-  kex_generate_pass3_msg_a(ska, sk_len, pkb, pk_len, m2, m2_len, sta, &l, m3, &m3_len);
-  kex_generate_pass4_msg_b(skb, sk_len, pka, pk_len, m3, m3_len, stb, &l, m4, &m4_len);
+  /* Each stage passes its last successful output to the next stage. */
+  for(i = 0; i < NTESTS; i++) {
+    start = cpucycles();
+    rc = kex_init_a(pka, &pka_len, ska, &ska_len, sta, &sta_len);
+    t[i] = cpucycles() - start;
+    check_kex_result("kex_init_a", rc, 0);
+  }
+  print_durations("kex_init_a", t, NTESTS);
 
   for(i = 0; i < NTESTS; i++) {
-    t[i] = cpucycles();
-    kex_init_a(pks, &l, sks, &l, sts, &l);
-    sink_u32 ^= pks[0];
+    start = cpucycles();
+    rc = kex_init_b(pkb, &pkb_len, skb, &skb_len, stb, &stb_len);
+    t[i] = cpucycles() - start;
+    check_kex_result("kex_init_b", rc, 0);
   }
-  print_results("kex_init_a", t, NTESTS);
+  print_durations("kex_init_b", t, NTESTS);
 
+  /* Restore both the buffer and its active length outside the timed interval. */
+  memcpy(saved, sta, sta_cap);
+  saved_len = sta_len;
   for(i = 0; i < NTESTS; i++) {
-    t[i] = cpucycles();
-    kex_init_b(pks, &l, sks, &l, sts, &l);
-    sink_u32 ^= pks[0];
+    memcpy(sta, saved, sta_cap);
+    sta_len = saved_len;
+    start = cpucycles();
+    rc = kex_generate_pass1_msg_a(ska, ska_len, pkb, pkb_len, sta, &sta_len, m1, &m1_len);
+    t[i] = cpucycles() - start;
+    check_kex_result("kex_generate_pass1_msg_a", rc, 0);
   }
-  print_results("kex_init_b", t, NTESTS);
+  print_durations("kex_generate_pass1_msg_a", t, NTESTS);
 
+  memcpy(saved, stb, stb_cap);
+  saved_len = stb_len;
   for(i = 0; i < NTESTS; i++) {
-    memcpy(sts, sta, sta_len);
-    t[i] = cpucycles();
-    kex_generate_pass1_msg_a(ska, sk_len, pkb, pk_len, sts, &l, ms, &l);
-    sink_u32 ^= ms[0];
+    memcpy(stb, saved, stb_cap);
+    stb_len = saved_len;
+    start = cpucycles();
+    rc = kex_generate_pass2_msg_b(skb, skb_len, pka, pka_len, m1, m1_len, stb, &stb_len, m2, &m2_len);
+    t[i] = cpucycles() - start;
+    check_kex_result("kex_generate_pass2_msg_b", rc, 0);
   }
-  print_results("kex_generate_pass1_msg_a", t, NTESTS);
+  print_durations("kex_generate_pass2_msg_b", t, NTESTS);
 
+  memcpy(saved, sta, sta_cap);
+  saved_len = sta_len;
   for(i = 0; i < NTESTS; i++) {
-    memcpy(sts, stb, stb_len);
-    t[i] = cpucycles();
-    kex_generate_pass2_msg_b(skb, sk_len, pka, pk_len, m1, m1_len, sts, &l, ms, &l);
-    sink_u32 ^= ms[0];
+    memcpy(sta, saved, sta_cap);
+    sta_len = saved_len;
+    start = cpucycles();
+    rc = kex_generate_pass3_msg_a(ska, ska_len, pkb, pkb_len, m2, m2_len, sta, &sta_len, m3, &m3_len);
+    t[i] = cpucycles() - start;
+    check_kex_result("kex_generate_pass3_msg_a", rc, 0);
   }
-  print_results("kex_generate_pass2_msg_b", t, NTESTS);
+  print_durations("kex_generate_pass3_msg_a", t, NTESTS);
 
+  memcpy(saved, stb, stb_cap);
+  saved_len = stb_len;
   for(i = 0; i < NTESTS; i++) {
-    memcpy(sts, sta, sta_len);
-    t[i] = cpucycles();
-    kex_generate_pass3_msg_a(ska, sk_len, pkb, pk_len, m2, m2_len, sts, &l, ms, &l);
-    sink_u32 ^= ms[0];
+    memcpy(stb, saved, stb_cap);
+    stb_len = saved_len;
+    start = cpucycles();
+    rc = kex_generate_pass4_msg_b(skb, skb_len, pka, pka_len, m3, m3_len, stb, &stb_len, m4, &m4_len);
+    t[i] = cpucycles() - start;
+    check_kex_result("kex_generate_pass4_msg_b", rc, 1);
   }
-  print_results("kex_generate_pass3_msg_a", t, NTESTS);
+  print_durations("kex_generate_pass4_msg_b", t, NTESTS);
 
+  /* Derivation consumes the state. Its length is passed by value. */
+  memcpy(saved, sta, sta_cap);
   for(i = 0; i < NTESTS; i++) {
-    memcpy(sts, stb, stb_len);
-    t[i] = cpucycles();
-    kex_generate_pass4_msg_b(skb, sk_len, pka, pk_len, m3, m3_len, sts, &l, ms, &l);
-    sink_u32 ^= sts[0];
+    memcpy(sta, saved, sta_cap);
+    start = cpucycles();
+    rc = kex_derive_ss_a(ska, ska_len, pkb, pkb_len, m4, m4_len, sta, sta_len, ssa, &ssa_len);
+    t[i] = cpucycles() - start;
+    check_kex_result("kex_derive_ss_a", rc, 0);
   }
-  print_results("kex_generate_pass4_msg_b", t, NTESTS);
+  print_durations("kex_derive_ss_a", t, NTESTS);
 
+  memcpy(saved, stb, stb_cap);
   for(i = 0; i < NTESTS; i++) {
-    t[i] = cpucycles();
-    kex_derive_ss_a(ska, sk_len, pkb, pk_len, m2, m2_len, sta, sta_len, sss, &l);
-    sink_u32 ^= sss[0];
+    memcpy(stb, saved, stb_cap);
+    start = cpucycles();
+    rc = kex_derive_ss_b(skb, skb_len, pka, pka_len, m3, m3_len, stb, stb_len, ssb, &ssb_len);
+    t[i] = cpucycles() - start;
+    check_kex_result("kex_derive_ss_b", rc, 0);
   }
-  print_results("kex_derive_ss_a", t, NTESTS);
-
-  for(i = 0; i < NTESTS; i++) {
-    t[i] = cpucycles();
-    kex_derive_ss_b(skb, sk_len, pka, pk_len, m1, m1_len, stb, stb_len, sss, &l);
-    sink_u32 ^= sss[0];
+  if(ssa_len != ss_cap || ssb_len != ss_cap || verify(ssa, ssb, ss_cap) != 0) {
+    fprintf(stderr, "ERROR: shared secret mismatch in benchmark_kex\n");
+    abort();
   }
-  print_results("kex_derive_ss_b", t, NTESTS);
+  print_durations("kex_derive_ss_b", t, NTESTS);
 
   free(pka); free(ska); free(sta);
   free(pkb); free(skb); free(stb);
   free(m1); free(m2); free(m3); free(m4);
-  free(pks); free(sks); free(sts); free(ms); free(sss);
+  free(saved); free(ssa); free(ssb);
 }
 
 int main(void)

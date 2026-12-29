@@ -2,6 +2,7 @@ CC = gcc
 CPPFLAGS ?= -I. -DBWKEM_C256_USE_ICCS_AUXFUNC
 CFLAGS ?= -O3 -march=x86-64 -mavx2 -mtune=native -flto -fomit-frame-pointer -std=c99 -Wpedantic -Wall -Wextra
 ASFLAGS ?= -Wa,-I.
+DEPFLAGS := -MMD -MP
 LDFLAGS ?=
 LDLIBS ?=
 
@@ -32,6 +33,8 @@ API_COMMON_SRC := \
 	KEX_AlgorithmInstance.c
 
 KAT_SRC := KAT_KEX.c
+SPEED_SRC := test_speed.c cpucycles.c speed_print.c
+vpath %.c $(TEST_DIR)
 
 ASM_SRC := \
 	basemul.S \
@@ -44,9 +47,9 @@ COMMON_OBJS := $(addprefix $(BUILD_DIR)/,$(CORE_SRC:.c=.o)) \
 	$(addprefix $(BUILD_DIR)/,$(API_COMMON_SRC:.c=.o)) \
 	$(addprefix $(BUILD_DIR)/,$(ASM_SRC:.S=.o))
 KAT_OBJS := $(COMMON_OBJS) $(addprefix $(BUILD_DIR)/,$(KAT_SRC:.c=.o))
+SPEED_OBJS := $(COMMON_OBJS) $(addprefix $(BUILD_DIR)/,$(SPEED_SRC:.c=.o))
 
-.PHONY: all kat speed selfeval clean
-.PHONY: resource-test selfeval
+.PHONY: all kat speed clean
 
 all: $(BUILD_DIR)/kat_kex
 
@@ -59,32 +62,26 @@ kat: $(BUILD_DIR)/kat_kex
 speed: $(BUILD_DIR)/test_speed
 	./$(BUILD_DIR)/test_speed
 
-selfeval: $(BUILD_DIR)/selfeval
-	./$(BUILD_DIR)/selfeval
-
-$(BUILD_DIR)/selfeval: $(COMMON_OBJS) $(TEST_DIR)/selfeval_kex.c $(TEST_DIR)/cpucycles.c
-	$(CC) $(CPPFLAGS) $(CFLAGS) $(LDFLAGS) $(COMMON_OBJS) $(TEST_DIR)/selfeval_kex.c $(TEST_DIR)/cpucycles.c $(LDLIBS) -o $@
-
-resource-test: $(BUILD_DIR)/resource_test
-	./$(BUILD_DIR)/resource_test
-
 $(BUILD_DIR):
 	mkdir -p $(BUILD_DIR)
 
-$(BUILD_DIR)/%.o: %.c | $(BUILD_DIR)
-	$(CC) $(CPPFLAGS) $(CFLAGS) -c $< -o $@
+$(BUILD_DIR)/%.o: %.c Makefile | $(BUILD_DIR)
+	$(CC) $(CPPFLAGS) $(CFLAGS) $(DEPFLAGS) -c $< -o $@
 
-$(BUILD_DIR)/%.o: %.S | $(BUILD_DIR)
-	$(CC) $(CPPFLAGS) $(CFLAGS) $(ASFLAGS) -c $< -o $@
+$(BUILD_DIR)/%.o: %.S Makefile | $(BUILD_DIR)
+	$(CC) $(CPPFLAGS) $(CFLAGS) $(ASFLAGS) $(DEPFLAGS) -c $< -o $@
+
+# The assembler handles .include directives after preprocessing.
+$(BUILD_DIR)/fq.o $(BUILD_DIR)/invntt.o $(BUILD_DIR)/shuffle.o: fq.inc
+$(BUILD_DIR)/invntt.o $(BUILD_DIR)/ntt.o $(BUILD_DIR)/shuffle.o: shuffle.inc
 
 $(BUILD_DIR)/kat_kex: $(KAT_OBJS)
 	$(CC) $(CFLAGS) $(LDFLAGS) $(KAT_OBJS) $(LDLIBS) -o $@
 
-$(BUILD_DIR)/test_speed: $(COMMON_OBJS) test_speed.c $(TEST_DIR)/cpucycles.c $(TEST_DIR)/speed_print.c
-	$(CC) $(CPPFLAGS) $(CFLAGS) $(LDFLAGS) $(COMMON_OBJS) test_speed.c $(TEST_DIR)/cpucycles.c $(TEST_DIR)/speed_print.c $(LDLIBS) -o $@
-
-$(BUILD_DIR)/resource_test: $(COMMON_OBJS) $(TEST_DIR)/resource_kex.c
-	$(CC) $(CPPFLAGS) $(CFLAGS) $(LDFLAGS) $(COMMON_OBJS) $(TEST_DIR)/resource_kex.c $(LDLIBS) -o $@
+$(BUILD_DIR)/test_speed: $(SPEED_OBJS)
+	$(CC) $(CFLAGS) $(LDFLAGS) $(SPEED_OBJS) $(LDLIBS) -o $@
 
 clean:
 	rm -rf $(BUILD_DIR)
+
+-include $(sort $(KAT_OBJS:.o=.d) $(SPEED_OBJS:.o=.d))

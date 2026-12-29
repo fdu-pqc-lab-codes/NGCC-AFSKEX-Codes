@@ -173,12 +173,10 @@ static inline __m256i bwkem128_barrett_centered_avx2(__m256i x)
 static inline __m256i bwkem128_div_by_q_avx2(__m256i y)
 {
   /*
-   * Returns floor(y / KYBER_Q) for y >= 0 with y < 2^32.
-   * Uses unsigned magic M = ceil(2^32 / Q) = 1290255; M*(Q-1) < 2^32 so the
-   * approximation is exact for the full unsigned 32-bit range, in particular
-   * for our input range y in [0, 2^23].
+   * The high half of y * ceil(2^32 / Q) gives floor(y / Q) for
+   * y = |centered| * 4096 + 1664, with |centered| <= 1664.
    */
-  const __m256i M = _mm256_set1_epi32(1290255);
+  const __m256i M = _mm256_set1_epi32(1290168);
 
   __m256i prod_even = _mm256_mul_epu32(y, M);                  /* 4 x i64 */
   __m256i y_odd = _mm256_srli_epi64(y, 32);

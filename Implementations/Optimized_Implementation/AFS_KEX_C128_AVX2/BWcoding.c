@@ -13,8 +13,7 @@
  * each 8-bit codeword into 8 int16_t coefficients in {0, KYBER_Q/2 = 1664}.
  *
  * This implementation is ported from CTRU-Prime-AVX/avx2/avx2_coding.c with
- * those adaptations. It is bit-exact with the previous reference scalar
- * implementation (verified via test_codec.c).
+ * those adaptations.
  */
 
 #define BWKEM128_CODEC_BLOCK_COEFFS 8
@@ -69,14 +68,9 @@ static inline uint8_t bwkem128_decode_d8_core_avx2(__m128i c0_vec,
   uint32_t min_val = (uint32_t)_mm_cvtsi128_si32(res_min);
   uint32_t min_idx = (uint32_t)_mm_extract_epi32(res_min, 1);
 
-  uint8_t m1 = (uint8_t)(m0 ^ (1u << min_idx));
-
-  *cost_out = total_tmp;
-  if(xor_sum) {
-    *cost_out += min_val;
-    return m1;
-  }
-  return m0;
+  uint32_t parity_mask = 0u - xor_sum;
+  *cost_out = total_tmp + (min_val & parity_mask);
+  return (uint8_t)(m0 ^ (parity_mask & (1u << min_idx)));
 }
 
 static uint8_t bwkem128_decode_block_avx2(const int16_t in[BWKEM128_CODEC_BLOCK_COEFFS])

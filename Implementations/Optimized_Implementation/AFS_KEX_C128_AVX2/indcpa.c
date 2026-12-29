@@ -331,6 +331,24 @@ void indcpa_keypair_ekeygen(const uint8_t pkprime[KYBER_INDCPA_PUBLICKEYBYTES],
 
 
 /*************************************************
+* Name:        indcpa_keypair_rho_sigma
+*
+* Description: Long-term CPA key generation from independently sampled
+*              matrix seed rho and noise seed sigma. rho is stored in the
+*              public key as-is; it is not expanded by hash_g.
+**************************************************/
+void indcpa_keypair_rho_sigma(uint8_t pk[KYBER_INDCPA_PUBLICKEYBYTES],
+                              uint8_t sk[KYBER_INDCPA_SECRETKEYBYTES],
+                              const uint8_t rho[KYBER_SYMBYTES],
+                              const uint8_t sigma[KYBER_SYMBYTES])
+{
+  uint8_t pkprime[KYBER_INDCPA_PUBLICKEYBYTES] = {0};
+
+  memcpy(pkprime + KYBER_POLYVECBYTES, rho, KYBER_SYMBYTES);
+  indcpa_keypair_ekeygen(pkprime, sigma, pk, sk);
+}
+
+/*************************************************
 * Name:        indcpa_enc
 *
 * Description: Encryption function of the CPA-secure

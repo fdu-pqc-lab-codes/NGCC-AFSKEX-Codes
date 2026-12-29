@@ -11,14 +11,10 @@ static uint32_t extract_masked_bits_portable(uint64_t value, uint64_t mask)
     uint32_t result = 0;
     unsigned output_bit = 0;
 
-    while (mask != 0) {
-        uint64_t lowest_mask_bit = mask & (~mask + 1);
-
-        if ((value & lowest_mask_bit) != 0) {
-            result |= (uint32_t)1U << output_bit;
-        }
-        mask &= mask - 1;
-        output_bit++;
+    for (unsigned i = 0; i < 64; i++) {
+        uint64_t take = (mask >> i) & 1u;
+        result |= (uint32_t)((0u - take) & (((value >> i) & 1u) << output_bit));
+        output_bit += (unsigned)take;
     }
 
     return result;

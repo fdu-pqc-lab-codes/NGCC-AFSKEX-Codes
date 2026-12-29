@@ -19,6 +19,12 @@ void indcpa_keypair_ekeygen(const uint8_t pkprime[KYBER_INDCPA_PUBLICKEYBYTES],
                             uint8_t pk[KYBER_INDCPA_PUBLICKEYBYTES],
                             uint8_t sk[KYBER_INDCPA_SECRETKEYBYTES]);
 
+#define indcpa_keypair_rho_sigma KYBER_NAMESPACE(indcpa_keypair_rho_sigma)
+void indcpa_keypair_rho_sigma(uint8_t pk[KYBER_INDCPA_PUBLICKEYBYTES],
+                              uint8_t sk[KYBER_INDCPA_SECRETKEYBYTES],
+                              const uint8_t rho[KYBER_SYMBYTES],
+                              const uint8_t sigma[KYBER_SYMBYTES]);
+
 #define indcpa_enc KYBER_NAMESPACE(indcpa_enc)
 void indcpa_enc(uint8_t c[KYBER_INDCPA_BYTES],
                 const uint8_t m[KYBER_INDCPA_MSGBYTES],

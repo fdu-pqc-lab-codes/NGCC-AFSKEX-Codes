@@ -1,6 +1,5 @@
 #include <stddef.h>
 #include <stdint.h>
-#include <stdio.h>
 #include <string.h>
 #include "params.h"
 #include "indcpa.h"
@@ -9,13 +8,6 @@
 #include "symmetric.h"
 #include "iccs_xof_avx2.h"
 #include "rejsample.h"
-
-#define INDCPA_DEBUG
-#ifdef INDCPA_DEBUG
-#define INDCPA_DEBUG_PRINT(...) printf(__VA_ARGS__)
-#else
-#define INDCPA_DEBUG_PRINT(...) do {} while (0)
-#endif
 
 /*************************************************
 * Name:        pack_pk
@@ -301,6 +293,24 @@ void indcpa_keypair_ekeygen(const uint8_t pkprime[KYBER_INDCPA_PUBLICKEYBYTES],
   pack_pk(pk, &pkpv, publicseed);
 }
 
+
+/*************************************************
+* Name:        indcpa_keypair_rho_sigma
+*
+* Description: Long-term CPA key generation from independently sampled
+*              matrix seed rho and noise seed sigma. rho is stored in the
+*              public key as-is; it is not expanded by hash_g.
+**************************************************/
+void indcpa_keypair_rho_sigma(uint8_t pk[KYBER_INDCPA_PUBLICKEYBYTES],
+                              uint8_t sk[KYBER_INDCPA_SECRETKEYBYTES],
+                              const uint8_t rho[KYBER_SYMBYTES],
+                              const uint8_t sigma[KYBER_SYMBYTES])
+{
+  uint8_t pkprime[KYBER_INDCPA_PUBLICKEYBYTES] = {0};
+
+  memcpy(pkprime + KYBER_POLYVECBYTES, rho, KYBER_SYMBYTES);
+  indcpa_keypair_ekeygen(pkprime, sigma, pk, sk);
+}
 
 /*************************************************
 * Name:        indcpa_enc
