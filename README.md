@@ -1,7 +1,6 @@
 # AFS-KEX
 
 AFS-KEX implements the pMAKE-BW key exchange (KEX) protocol. 
-This repository provides reference implementations for the C128, C256, and C512 parameter sets.
 
 ## Directory structure
 
