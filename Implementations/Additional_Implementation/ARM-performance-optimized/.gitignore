@@ -1,0 +1,12 @@
+/bin/
+/bin-host/
+/elf/
+/obj/
+/obj-host/
+/testvectors/
+/benchmarks/
+/mupq.log*
+/.venv/
+__pycache__/
+*.pyc
+*.d

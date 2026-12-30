@@ -1,0 +1,22 @@
+#ifndef API_H
+#define API_H
+
+#include "params.h"
+#include "KEX_AlgorithmInstance.h"
+
+#define CRYPTO_ALGNAME             ALGORITHM_INSTANCE
+#define CRYPTO_KEX_PASSES          4
+#define CRYPTO_KEX_PUBLICKEYBYTES  KYBER_PUBLICKEYBYTES
+#define CRYPTO_KEX_SECRETKEYBYTES  KYBER_SECRETKEYBYTES
+#define CRYPTO_KEX_SSBYTES         KYBER_SYMBYTES
+
+/* Capacity includes the phase byte. Both active lengths start at zero. */
+#define CRYPTO_KEX_STATEBYTES      (1 + KYBER_PUBLICKEYBYTES + 2 * KYBER_SYMBYTES)
+#define CRYPTO_KEX_M1BYTES         KYBER_PUBLICKEYBYTES
+#define CRYPTO_KEX_M2BYTES         (KYBER_PUBLICKEYBYTES + KYBER_CIPHERTEXTBYTES)
+#define CRYPTO_KEX_M3BYTES         (KYBER_CIPHERTEXTBYTES + KYBER_SYMBYTES)
+#define CRYPTO_KEX_M4BYTES         KYBER_SYMBYTES
+#define CRYPTO_KEX_MSGBYTES        (CRYPTO_KEX_M1BYTES + CRYPTO_KEX_M2BYTES + \
+                                    CRYPTO_KEX_M3BYTES + CRYPTO_KEX_M4BYTES)
+
+#endif

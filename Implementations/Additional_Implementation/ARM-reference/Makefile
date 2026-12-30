@@ -1,0 +1,21 @@
+# SPDX-License-Identifier: Apache-2.0 or CC0-1.0
+PLATFORM ?= stm32f4discovery
+
+.PHONY: all
+all: tests tests-bin
+
+include mupq/mk/config.mk
+include mk/config.mk
+include mupq/mk/rules.mk
+include mupq/mk/schemes.mk
+
+.PHONY: clean libclean
+
+clean: libclean
+	rm -rf elf/
+	rm -rf bin/
+	rm -rf bin-host/
+	rm -rf obj/ obj-host/
+	rm -rf testvectors/
+
+.SECONDARY:
