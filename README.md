@@ -10,9 +10,11 @@ AFS-KEX/
 ├── Implementations/
 │   ├── README                          # Overview of the implementations
 │   └── Reference_Implementation/
-│       ├── AFS_KEX_C128/               # C128 reference implementation
-│       ├── AFS_KEX_C256/               # C256 reference implementation
-│       └── AFS_KEX_C512/               # C512 reference implementation
+│   │   ├── AFS_KEX_C128/               # C128 reference implementation
+│   │   ├── AFS_KEX_C256/               # C256 reference implementation
+│   │   └── AFS_KEX_C512/               # C512 reference implementation
+│   └── Optimized_Implementation/       # AVX2 implementation
+│   └── Additional_Implementation/      # ARM Cortex-M4 implementation
 └── Test_Vector/
     ├── KAT_KEX_AFS_KEX_C128.txt        # C128 known-answer test vectors
     ├── KAT_KEX_AFS_KEX_C256.txt        # C256 known-answer test vectors
